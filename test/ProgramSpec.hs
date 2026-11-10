@@ -31,7 +31,7 @@ spec = do
       [hsst| 42 |] `outputs` "42"
 
     it "flip swaps a function's first two arguments" $
-      [hsst| flip(minus, 1, 10) |] `outputs` "9"
+      [hsst| flip(minus, 10, 1) |] `outputs` "9"
 
     it "flip makes partial application of zip take stdin as the first argument" $
       runProgram "words |> flip(zip, words(\"d e f\"))" "a b c"
@@ -48,7 +48,7 @@ spec = do
       [hsst| plus(2, 3) |] `outputs` "5"
 
     it "minus subtracts two ints" $
-      [hsst| minus(10, 4) |] `outputs` "6"
+      [hsst| minus(4, 10) |] `outputs` "6"
 
   describe "ad-hoc polymorphism" $ do
     it "String overload is grapheme-aware" $

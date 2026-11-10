@@ -243,7 +243,13 @@ prims =
     -- String
     monoPrim "words"      (TyStrT :-> TyListT TyStrT) (k1 T.words),
     monoPrim "unwords"    (TyListT TyStrT :-> TyStrT) (k1 T.unwords),
-    monoPrim "lines"      (TyStrT :-> TyListT TyStrT) (k1 T.lines),
+    monoPrim "lines"      (TyStrT :-> TyListT TyStrT) (k1 T.lines)
+      `documented` [doc|
+        Split a String into a List of lines.
+
+        >>> "a\nb\nc" & lines
+        ["a", "b", "c"]
+      |],
     monoPrim "unlines"    (TyListT TyStrT :-> TyStrT) (k1 T.unlines),
     -- Scalar string ops
     monoPrim "uppercase"  (TyStrT :-> TyStrT) (k1 T.toUpper),
@@ -254,7 +260,14 @@ prims =
     monoPrim "lowercase"  (TyCharT :-> TyCharT) (k1 toLower),
     -- Unicode character name, e.g. 'a' -> "LATIN SMALL LETTER A".
     -- "" for unnamed code points.
-    monoPrim "charName"   (TyCharT :-> TyStrT) (k1 (T.pack . ICU.charName)),
+    monoPrim "charName"   (TyCharT :-> TyStrT) (k1 (T.pack . ICU.charName))
+    `documented` [doc|
+      Unicode character name.
+      Returns "" for unnamed code points.
+
+      >>> 'a' & charName
+      "LATIN SMALL LETTER A"
+    |],
     monoPrim "codePoint"  (TyCharT :-> TyStrT) (k1 $ T.pack . printf "U+%04X"),
     monoPrim "base64"     (TyStrT :-> TyStrT) (k1 b64encode),
     monoPrim "unbase64"   (TyStrT :-> TyStrT) (k1 b64decode),
@@ -263,7 +276,7 @@ prims =
     monoPrim "matches" (TyRegexT :-> TyStrT :-> TyBoolT) (k2 (\rx s -> isJust (ICUB.find rx s))),
     -- Regex -> Replacement -> Text to operate on -> Return
     monoPrim "gsub" (TyRegexT :-> TyStrT :-> TyStrT :-> TyStrT) (k3 gsub),
-    -- match - runs the regex, records capture groups in interpreter State. 
+    -- match - runs the regex, records capture groups in interpreter State.
     -- returns whole match or "" if no match
     prim "match" (monoScheme matchTy) implMatch,
     -- group: retrieves a previous capture group recorded by the most recent `match`
@@ -286,6 +299,13 @@ prims =
       -- [a] -> Int
       (Scheme [a] $ TyList (TyVar a) ::-> TyInt)
       implLength,
+      -- TODO: Implement once I add list literals!
+      -- `documented` [doc|
+      --   Length of a list.
+      --
+      --   >>> ["a", "b", "c"] & length
+      --   3
+      -- |],
     -- Grapheme cluster aware reverse specialized for String
     monoPrim "reverse" (TyStrT :-> TyStrT) (k1 graphemeReverse),
     -- `[a] -> [a]` element-wise reverse
@@ -315,10 +335,31 @@ prims =
       )
       implFilter,
     -- Int ops
-    monoPrim "plus" (TyIntT :-> (TyIntT :-> TyIntT)) (k2 (+)),
-    monoPrim "minus" (TyIntT :-> (TyIntT :-> TyIntT)) (k2 (-)),
+    monoPrim "plus" (TyIntT :-> (TyIntT :-> TyIntT)) (k2 (+))
+      `documented` [doc|
+        Add two Int values together
+
+        >>> plus(3, 6)
+        9
+      |],
+    monoPrim "minus" (TyIntT :-> (TyIntT :-> TyIntT)) (k2 (flip (-)))
+      `documented` [doc|
+        Subtract the first Int from the second.
+        Flipped so that partial application is more natural.
+
+        >>> minus(3, 5)
+        2
+        >>> 5 & minus(3)
+        2
+      |],
     -- Bool ops
     monoPrim "not" (TyBoolT :-> TyBoolT) (k1 Prelude.not)
+      `documented` [doc|
+        Boolean 'not'
+
+        >>> not(true)
+        false
+      |]
   ]
 
 type a ~> b = a -> Interp b
