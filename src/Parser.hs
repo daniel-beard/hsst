@@ -159,7 +159,28 @@ atom = choice
   , uncurry dollarRef <$> dollarRefSpan
   , uncurry UVar   <$> identifierSpan
   , parenOrPair
+  , listLit
   ]
+
+-- List literals: `[a, b, c]` , empty list: `[]`
+-- Desugars to internal `(:)` and `[]` (cons, nil) prims: `(:)(a, (:)(b, (:)(c, [])))`
+listLit :: Parser UTerm
+listLit = do
+  (sp, elems) <- spanned (between (symbol "[") (char ']') (sepBy element (symbol ",")))
+  pure $ case elems of
+    [] -> UVar sp "[]"
+    -- Widen the first element span back to the source `[`
+    ((elemSpan, e) : rest) ->
+      let nilSp = Span (spanEnd sp - 1) (spanEnd sp)
+       -- foldr so we apply cons from right.
+       in foldr cons (UVar nilSp "[]") ((elemSpan { spanStart = spanStart sp }, e) : rest)
+  where
+    cons (esp, e) rest = UApp (UApp (UVar esp "(:)") e) rest
+    element = do
+      o1 <- getOffset
+      e  <- expr
+      o2 <- getOffset
+      pure (Span o1 o2, e)
 
 -- `(expr)` is grouping, `(a, b)` pair literals.
 -- A pair desugars to the internal `(,)` prim.

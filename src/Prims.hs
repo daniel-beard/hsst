@@ -136,6 +136,10 @@ prims =
         >>> pair(1, "a")
         (1, "a")
       |],
+    -- Lists
+    -- Desugared from a `[x, y]` literal, not valid identifiers.
+    prim "[]"  (Scheme [a] $ TyList (TyVar a)) implNil,
+    prim "(:)" (Scheme [a] $ TyVar a ::-> TyList (TyVar a) ::-> TyList (TyVar a)) implCons,
     -- Desugared from a lambda binding `\(x, y) ->`, not a valid identifier so we don't have to worry about shadowing.
     prim "\\(,)"   uncurryScheme implUncurry,
     prim "uncurry" uncurryScheme implUncurry
@@ -269,7 +273,13 @@ prims =
       "LATIN SMALL LETTER A"
     |],
     monoPrim "codePoint"  (TyCharT :-> TyStrT) (k1 $ T.pack . printf "U+%04X"),
-    monoPrim "base64"     (TyStrT :-> TyStrT) (k1 b64encode),
+    monoPrim "base64"     (TyStrT :-> TyStrT) (k1 b64encode)
+      `documented` [doc|
+        Base64 an input String
+
+        >>> base64("hello world")
+        "aGVsbG8gd29ybGQ="
+      |],
     monoPrim "unbase64"   (TyStrT :-> TyStrT) (k1 b64decode),
     -- Regex ops
     -- Regex first so a partial application `matches(/foo/)` is a String -> Bool
@@ -298,21 +308,26 @@ prims =
       "length"
       -- [a] -> Int
       (Scheme [a] $ TyList (TyVar a) ::-> TyInt)
-      implLength,
-      -- TODO: Implement once I add list literals!
-      -- `documented` [doc|
-      --   Length of a list.
-      --
-      --   >>> ["a", "b", "c"] & length
-      --   3
-      -- |],
+      implLength
+      `documented` [doc|
+        Length of a list.
+
+        >>> ["a", "b", "c"] & length
+        3
+      |],
     -- Grapheme cluster aware reverse specialized for String
     monoPrim "reverse" (TyStrT :-> TyStrT) (k1 graphemeReverse),
     -- `[a] -> [a]` element-wise reverse
     prim
       "reverse"
       (Scheme [a] $ TyList (TyVar a) ::-> TyList (TyVar a))
-      implReverse,
+      implReverse
+      `documented` [doc|
+        Reverse a List
+
+        >>> [1, 2, 3] & reverse
+        [3, 2, 1]
+      |],
     -- Char-wise map/filter specialized for String.
     monoPrim "map"
       ((TyCharT :-> TyCharT) :-> TyStrT :-> TyStrT)
@@ -590,6 +605,19 @@ implFanout ((a1 :-> b1) :-> (a2 :-> c1) :-> a3 :-> TyPairT b2 c2) = do
   Refl <- cmpTy c1 c2
   pure $ k2 (\f g x -> (,) <$> f x <*> g x)
 implFanout _ = Nothing
+
+-- [a]
+implNil :: forall t. Ty t -> Maybe t
+implNil (TyListT _) = Just []
+implNil _ = Nothing
+
+-- a -> [a] -> [a]
+implCons :: forall t. Ty t -> Maybe t
+implCons (a1 :-> TyListT a2 :-> TyListT a3) = do
+  Refl <- cmpTy a1 a2
+  Refl <- cmpTy a1 a3
+  pure (k2 (:))
+implCons _ = Nothing
 
 -- [a] -> [b] -> [(a, b)]
 implZip :: forall t. Ty t -> Maybe t

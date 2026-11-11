@@ -19,9 +19,9 @@ main = do
     ["-t"] -> TIO.putStrLn helpTypes
     -- Signatures of a primitive, or every primitive mentioning a type.
     -- E.g. `hsst -h String` or `hsst -h map`
-    ["-h", q] -> case help (T.pack q) of
-      Right out -> TIO.putStrLn out
-      Left  err -> TIO.hPutStrLn stderr err >> exitFailure
+    ["-h", q] -> printOrDie $ help (T.pack q)
+    -- Empty `-h` flag - print out all help, sorted by prim name
+    ["-h"] -> printOrDie $ help T.empty
     [src] -> do
       -- When stdin is piped or passed in, use it.
       -- isTty means nothing to read from stdin, use pasteboard contents in that case.
@@ -37,6 +37,11 @@ main = do
     _ -> do
       TIO.hPutStrLn stderr "usage: hsst '<program>'\n       hsst -h <primitive | Type>"
       exitFailure
+
+printOrDie :: Either T.Text T.Text -> IO ()
+printOrDie r = case r of
+  Right out -> TIO.putStrLn out
+  Left  err -> TIO.hPutStrLn stderr err >> exitFailure
 
 -- pasteboard or empty string.
 readPasteboard :: IO T.Text

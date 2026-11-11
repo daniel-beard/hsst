@@ -177,6 +177,7 @@ test-suite hsst-test
   main-is: Spec.hs
   other-modules:
       HelpSpec
+      ListSpec
       PairSpec
       PrimDocSpec
       ProgramSpec
