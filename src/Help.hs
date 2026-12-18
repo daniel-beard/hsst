@@ -6,6 +6,7 @@ module Help
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as T
 import Data.Maybe (fromMaybe, isNothing)
+import Data.List
 
 import Infer (Scheme(..))
 import PrimDoc (PrimDoc(..), Example(..))
@@ -17,6 +18,7 @@ help :: T.Text -> Either T.Text T.Text
 help q
   | Just entries <- Map.lookup name primHelpEntries = Right (primitiveHelp name entries)
   | Just isTy    <- lookup q baseTypes              = Right (typeHelp isTy)
+  | T.null q                                        = Right allHelp
   | otherwise                                       = Left ("no primitive or type named " <> q)
   where
     name = T.unpack q
@@ -40,10 +42,14 @@ typeHelp isTy = signatures
   , isTy `mentionedIn` t
   ]
 
--- Only emitted by the parser for `(x, y)` literals and `\(x, y) ->` patterns.
--- `pair` and `uncurry` are the callable versions.
+-- Output help for all prims (the ones that aren't `desugarOnly`)
+allHelp :: T.Text
+allHelp = T.intercalate sep $ [primitiveHelp n scheme | (n, scheme) <- Map.assocs primHelpEntries, n `notElem` desugarOnly]
+  where sep = "\n=-------------------------=\n"
+
+-- Only emitted by the parser for `(x, y)` literals, `\(x, y) ->` patterns and `[x, y]` literals.
 desugarOnly :: [Name]
-desugarOnly = ["(,)", "\\(,)"]
+desugarOnly = ["(,)", "\\(,)", "[]", "(:)"]
 
 helpTypes :: T.Text
 helpTypes = ("Available types. Use these with 'hsst -h {TypeName}':\n\n" :: T.Text) <> T.intercalate "\n" (map fst baseTypes)

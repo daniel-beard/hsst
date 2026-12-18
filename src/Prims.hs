@@ -136,6 +136,10 @@ prims =
         >>> pair(1, "a")
         (1, "a")
       |],
+    -- Lists
+    -- Desugared from a `[x, y]` literal, not valid identifiers.
+    prim "[]"  (Scheme [a] $ TyList (TyVar a)) implNil,
+    prim "(:)" (Scheme [a] $ TyVar a ::-> TyList (TyVar a) ::-> TyList (TyVar a)) implCons,
     -- Desugared from a lambda binding `\(x, y) ->`, not a valid identifier so we don't have to worry about shadowing.
     prim "\\(,)"   uncurryScheme implUncurry,
     prim "uncurry" uncurryScheme implUncurry
@@ -243,7 +247,13 @@ prims =
     -- String
     monoPrim "words"      (TyStrT :-> TyListT TyStrT) (k1 T.words),
     monoPrim "unwords"    (TyListT TyStrT :-> TyStrT) (k1 T.unwords),
-    monoPrim "lines"      (TyStrT :-> TyListT TyStrT) (k1 T.lines),
+    monoPrim "lines"      (TyStrT :-> TyListT TyStrT) (k1 T.lines)
+      `documented` [doc|
+        Split a String into a List of lines.
+
+        >>> "a\nb\nc" & lines
+        ["a", "b", "c"]
+      |],
     monoPrim "unlines"    (TyListT TyStrT :-> TyStrT) (k1 T.unlines),
     -- Scalar string ops
     monoPrim "uppercase"  (TyStrT :-> TyStrT) (k1 T.toUpper),
@@ -254,16 +264,29 @@ prims =
     monoPrim "lowercase"  (TyCharT :-> TyCharT) (k1 toLower),
     -- Unicode character name, e.g. 'a' -> "LATIN SMALL LETTER A".
     -- "" for unnamed code points.
-    monoPrim "charName"   (TyCharT :-> TyStrT) (k1 (T.pack . ICU.charName)),
+    monoPrim "charName"   (TyCharT :-> TyStrT) (k1 (T.pack . ICU.charName))
+    `documented` [doc|
+      Unicode character name.
+      Returns "" for unnamed code points.
+
+      >>> 'a' & charName
+      "LATIN SMALL LETTER A"
+    |],
     monoPrim "codePoint"  (TyCharT :-> TyStrT) (k1 $ T.pack . printf "U+%04X"),
-    monoPrim "base64"     (TyStrT :-> TyStrT) (k1 b64encode),
+    monoPrim "base64"     (TyStrT :-> TyStrT) (k1 b64encode)
+      `documented` [doc|
+        Base64 an input String
+
+        >>> base64("hello world")
+        "aGVsbG8gd29ybGQ="
+      |],
     monoPrim "unbase64"   (TyStrT :-> TyStrT) (k1 b64decode),
     -- Regex ops
     -- Regex first so a partial application `matches(/foo/)` is a String -> Bool
     monoPrim "matches" (TyRegexT :-> TyStrT :-> TyBoolT) (k2 (\rx s -> isJust (ICUB.find rx s))),
     -- Regex -> Replacement -> Text to operate on -> Return
     monoPrim "gsub" (TyRegexT :-> TyStrT :-> TyStrT :-> TyStrT) (k3 gsub),
-    -- match - runs the regex, records capture groups in interpreter State. 
+    -- match - runs the regex, records capture groups in interpreter State.
     -- returns whole match or "" if no match
     prim "match" (monoScheme matchTy) implMatch,
     -- group: retrieves a previous capture group recorded by the most recent `match`
@@ -285,14 +308,26 @@ prims =
       "length"
       -- [a] -> Int
       (Scheme [a] $ TyList (TyVar a) ::-> TyInt)
-      implLength,
+      implLength
+      `documented` [doc|
+        Length of a list.
+
+        >>> ["a", "b", "c"] & length
+        3
+      |],
     -- Grapheme cluster aware reverse specialized for String
     monoPrim "reverse" (TyStrT :-> TyStrT) (k1 graphemeReverse),
     -- `[a] -> [a]` element-wise reverse
     prim
       "reverse"
       (Scheme [a] $ TyList (TyVar a) ::-> TyList (TyVar a))
-      implReverse,
+      implReverse
+      `documented` [doc|
+        Reverse a List
+
+        >>> [1, 2, 3] & reverse
+        [3, 2, 1]
+      |],
     -- Char-wise map/filter specialized for String.
     monoPrim "map"
       ((TyCharT :-> TyCharT) :-> TyStrT :-> TyStrT)
@@ -315,10 +350,31 @@ prims =
       )
       implFilter,
     -- Int ops
-    monoPrim "plus" (TyIntT :-> (TyIntT :-> TyIntT)) (k2 (+)),
-    monoPrim "minus" (TyIntT :-> (TyIntT :-> TyIntT)) (k2 (-)),
+    monoPrim "plus" (TyIntT :-> (TyIntT :-> TyIntT)) (k2 (+))
+      `documented` [doc|
+        Add two Int values together
+
+        >>> plus(3, 6)
+        9
+      |],
+    monoPrim "minus" (TyIntT :-> (TyIntT :-> TyIntT)) (k2 (flip (-)))
+      `documented` [doc|
+        Subtract the first Int from the second.
+        Flipped so that partial application is more natural.
+
+        >>> minus(3, 5)
+        2
+        >>> 5 & minus(3)
+        2
+      |],
     -- Bool ops
     monoPrim "not" (TyBoolT :-> TyBoolT) (k1 Prelude.not)
+      `documented` [doc|
+        Boolean 'not'
+
+        >>> not(true)
+        false
+      |]
   ]
 
 type a ~> b = a -> Interp b
@@ -549,6 +605,19 @@ implFanout ((a1 :-> b1) :-> (a2 :-> c1) :-> a3 :-> TyPairT b2 c2) = do
   Refl <- cmpTy c1 c2
   pure $ k2 (\f g x -> (,) <$> f x <*> g x)
 implFanout _ = Nothing
+
+-- [a]
+implNil :: forall t. Ty t -> Maybe t
+implNil (TyListT _) = Just []
+implNil _ = Nothing
+
+-- a -> [a] -> [a]
+implCons :: forall t. Ty t -> Maybe t
+implCons (a1 :-> TyListT a2 :-> TyListT a3) = do
+  Refl <- cmpTy a1 a2
+  Refl <- cmpTy a1 a3
+  pure (k2 (:))
+implCons _ = Nothing
 
 -- [a] -> [b] -> [(a, b)]
 implZip :: forall t. Ty t -> Maybe t
